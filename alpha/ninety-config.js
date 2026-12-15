@@ -1,4 +1,4 @@
 window.NINETY_SUPABASE = {
-  url: 'https://kcmdtjghlbsgmugzrqhu.supabase.co',
-  key: 'sb_publishable_blFserjmjMKBDcDZRhTSCw_W_dJx9RU'
+  url: 'https://emplhjwwfvywmlphsjvh.supabase.co',
+  key: 'sb_publishable_0XzpuEAF0J0nl_wbkxdy0A_HQv-t7qX'
 };
