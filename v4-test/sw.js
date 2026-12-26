@@ -1,0 +1,11 @@
+/* NINETY V6.9.8 — network-first; never cache game state, credentials or API responses. */
+const PREFIX='ninety-pwa:'+self.registration.scope+':',CACHE=PREFIX+'v698';
+const STATIC=['offline.html','icon-192.png','icon-512.png','manifest.webmanifest'].map(f=>new URL(f,self.registration.scope).href);
+const offline=()=>new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NINETY · Offline</title><style>body{font:16px system-ui;background:#f4f7f2;color:#19382e;max-width:450px;margin:15vh auto;padding:24px}button{font:inherit;background:#19382e;color:#fff;border:0;border-radius:9px;padding:12px 20px}</style><h1>You’re offline</h1><p>Reconnect to open NINETY. Your saved tickets and game records have not been cleared.</p><button onclick="location.reload()">Try again</button></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+self.addEventListener('install',event=>event.waitUntil((async()=>{const c=await caches.open(CACHE);await Promise.allSettled(STATIC.map(async url=>{const res=await fetch(url,{cache:'reload'});if(res.ok&&res.type!=='opaque')await c.put(url,res);}));})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
+self.addEventListener('fetch',event=>{const req=event.request,url=new URL(req.url);if(req.method!=='GET'||url.origin!==self.location.origin||!url.href.startsWith(self.registration.scope))return;
+ if(url.pathname===new URL('ninety-config.js',self.registration.scope).pathname){event.respondWith(fetch(req,{cache:'no-store'}));return;}
+ if(req.mode==='navigate'){event.respondWith(fetch(req,{cache:'no-cache'}).catch(async()=>{try{return await (await caches.open(CACHE)).match(STATIC[0])||offline();}catch{return offline();}}));return;}
+ if(STATIC.includes(url.href)){event.respondWith((async()=>{try{const res=await fetch(req);if(res.ok){try{await (await caches.open(CACHE)).put(url.href,res.clone());}catch{} }return res;}catch(e){const cached=await (await caches.open(CACHE)).match(url.href);if(cached)return cached;throw e;}})());}
+});
