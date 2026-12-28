@@ -20,4 +20,3 @@
 #adminSetup .n811-step-footer>button{flex:1 1 145px;width:auto!important;min-width:0!important;white-space:normal!important;min-height:44px}
 .n811-pane-info{color:var(--d-ink,#19382e);font-size:13px;margin:0 0 13px;opacity:.86;line-height:1.45}
 @media(max-width:620px){#adminSetup .n605-workspace-head{grid-template-columns:minmax(0,1fr)!important}#adminSetup .n666-workspace-actions{justify-content:space-between!important}#adminSetup #v22Navigation{grid-template-columns:repeat(3,minmax(0,1fr))!important}#adminSetup #v22Navigation>button{font-size:12px!important;padding:7px 3px!important}#n811Steps{gap:7px}#n811Steps>button{padding:10px!important;font-size:13px!important}}
-.n83-admin-entry{margin-top:8px!important;border-color:#b48c47!important;background:#f8efdb!important;color:#4b3820!important;font-weight:700!important;min-height:36px!important}

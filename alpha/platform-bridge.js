@@ -1,4 +1,4 @@
-/* NINETY V8.3.0: role-aware links and guided setup, preserving existing game state and handlers. */
+/* NINETY V8.3.1: role-aware links and guided setup, preserving existing game state and handlers. */
 (()=>{'use strict';
  const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),role=q.has('hostLogin')?'host':'member';
  const url=(page,role,extra={})=>{const u=new URL('games.html',location.href);u.searchParams.set('role',role);u.searchParams.set('page',page);for(const [k,v] of Object.entries(extra))if(v)u.searchParams.set(k,v);return u.href;};
@@ -31,9 +31,10 @@
   f.addEventListener('submit',e=>{const code=c.value.trim().toUpperCase(),token=i.value.trim();if(/^\d{6}$/.test(code)&&token)return;e.preventDefault();e.stopImmediatePropagation();const u=new URL(url('join','member'));u.hash='joinCode='+encodeURIComponent(code)+(token?'&joinToken='+encodeURIComponent(token):'');location.href=u.href;},true);
  }
  function mount(){
+  $('n83AdminEntry')?.remove();
   const l=$('landingPage');
   if(l&&!$('n81LandingLink')){const a=anchor('Explore all NINETY games',pending()||new URL('games.html',location.href).href);a.id='n81LandingLink';a.style.width='100%';const footer=l.querySelector('.n44-entry footer');if(footer)footer.before(a);else l.append(a);}
-  if(neutral&&l){commonJoin();const host=l.querySelector('.n44-host button');if(host&&!host.dataset.n811){host.dataset.n811='1';host.onclick=()=>location.href=url('home','host');const card=host.closest('.n44-host');if(card&&!$('n83AdminEntry')){const admin=anchor('Super Admin sign in',url('admin','host'),'btn btn-secondary');admin.id='n83AdminEntry';admin.classList.add('n83-admin-entry');card.append(admin);}}const player=$('n60MemberEntry');if(player&&!player.dataset.n811){player.dataset.n811='1';player.textContent='Players · My games & invitations';player.onclick=()=>location.href=url('my','member');}}
+  if(neutral&&l){commonJoin();const host=l.querySelector('.n44-host button');if(host&&!host.dataset.n811){host.dataset.n811='1';host.onclick=()=>location.href=url('home','host');}const player=$('n60MemberEntry');if(player&&!player.dataset.n811){player.dataset.n811='1';player.textContent='Players · My games & invitations';player.onclick=()=>location.href=url('my','member');}}
   const tools=$('n60HostTools');if(tools&&!tools.hidden){const b=tools.querySelector('button');if(b&&!b.dataset.n83){b.dataset.n83='1';b.textContent='Super Admin';b.onclick=()=>location.href=url('admin','host');}}
   const setup=$('adminSetup'),head=setup?.querySelector('.n605-workspace-head');
   if(head&&isVisible(setup)){const h=head.querySelector('h2');if(h&&h.textContent!=='Tambola setup')h.textContent='Tambola setup';
@@ -45,7 +46,7 @@
    const header=dialog.querySelector('.n60-head'),title=header?.querySelector('h2')?.textContent;
    if(!header||header.querySelector('[data-n81-link]')||!['My NINETY','My game calendar','Club game calendar','Game calendar','Platform administration','Game history management'].includes(title))continue;
    const host=['Club game calendar','Game calendar','Platform administration','Game history management'].includes(title);
-   const page=title.includes('calendar')?'calendar':title==='My NINETY'?'my':'home';const a=anchor(['Platform administration','Game history management'].includes(title)?'Back to Super Admin':pending()?'Return to games':'All games',['Platform administration','Game history management'].includes(title)?url('admin','host'):(!host&&pending())||url(page,host?'host':'member'));a.dataset.n81Link='1';a.style.fontSize='12px';a.style.minWidth='0';header.style.flexWrap='wrap';header.append(a);
+   const page=title.includes('calendar')?'calendar':title==='My NINETY'?'my':'home';const a=anchor(['Platform administration','Game history management'].includes(title)?'Back to Super Admin':pending()?'Return to games':'All games',['Platform administration','Game history management'].includes(title)?url('admin','host',{section:'records'}):(!host&&pending())||url(page,host?'host':'member'));a.dataset.n81Link='1';a.style.fontSize='12px';a.style.minWidth='0';header.style.flexWrap='wrap';header.append(a);
   }
  }
  let handled=false;
