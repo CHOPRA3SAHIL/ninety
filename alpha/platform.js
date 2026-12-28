@@ -1,0 +1,181 @@
+(()=>{'use strict';
+const N=window.N81,$=id=>document.getElementById(id),root=$('page'),notice=$('globalNotice'),q=new URL(location.href).searchParams;
+const hash=new URLSearchParams(location.hash.slice(1)),invite=hash.get('invite'),role=N.scope;
+let ctx=null,user=null,rows=[],tamb=[],jobs=0,loading=false,tab=q.get('page')||'home',filter='all',profileRequired=false,year=new Date().getFullYear(),clubSelected=q.get('club'),currentId=q.get('match'),publicInvite=null;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const el=(tag,text=null,cls='')=>{const n=document.createElement(tag);if(text!==null)n.textContent=text;if(cls)n.className=cls;return n;};
+const button=(text,fn,cls='')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
+const link=(text,href,cls='button')=>{const a=el('a',text,cls);a.href=href;return a;};
+const div=(cls,...children)=>{const d=el('div',null,cls);d.append(...children.filter(Boolean));return d;};
+const action=(...children)=>div('actions',...children), panel=(...nodes)=>div('panel',...nodes);
+const asArray=x=>Array.isArray(x)?x:[];
+const date=x=>x?new Date(x).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'Ready when you are';
+const message=(s='',error=false)=>{notice.textContent=s;notice.className='notice'+(error?' error':'');};
+function heading(title,sub='',...right){return div('head',div('',el('h1',title),sub?el('p',sub,'sub'):null),right.length?action(...right):null);}
+function route(page,extra={},fragment=''){return N.url('games.html',{role,page,...extra},fragment);}
+function go(page,extra={}){if(loading)return;tab=page;filter='all';currentId=extra.match||null;clubSelected=extra.club||null;history.pushState(null,'',route(page,extra));render(true);}
+function legacy(kind='member',section=null,extra={}){
+ N.rememberReturn(location.href);
+ return N.url('index.html',{[kind==='host'?'hostLogin':'member']:'1',...(section?{n81:section}:{}),...extra});
+}
+function authLink(){return legacy(role);}
+function section(title,nodes){return div('section',div('section-title',el('h2',title)),...nodes);}
+function status(x){return x.status||x.state||'scheduled';}
+function pill(x){const s=status(x).toLowerCase();return el('span',s.replaceAll('_',' ').replace(/^./,a=>a.toUpperCase()),'pill '+s);}
+function empty(text){return el('div',text,'empty');}
+async function perform(b,fn){if(b?.disabled)return;if(b)b.disabled=true;try{message('');await fn();}catch(e){message(e.message,true);}finally{if(b)b.disabled=false;}}
+function control(label,field,small){return div('field',el('label',label),field,small?el('small',small):null);}
+let fieldId=0;
+function field(label,type,value='',required=false){const input=el('input');input.type=type;input.id='field'+(++fieldId);input.value=value;input.required=required;const wrap=control(label,input);wrap.querySelector('label').htmlFor=input.id;return [wrap,input];}
+function select(label,options,value){const input=el('select');input.id='field'+(++fieldId);for(const [v,l] of options){const o=el('option',l);o.value=v;input.append(o);}if(value!==undefined)input.value=value;const wrap=control(label,input);wrap.querySelector('label').htmlFor=input.id;return [wrap,input];}
+function saveFile(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type}));const a=link('',url);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+async function share(text){if(navigator.share){try{await navigator.share({text});return;}catch(e){if(e.name==='AbortError')return;}}if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(text);message('Copied to clipboard.');return;}catch{}}prompt('Copy this text',text);}
+function invitationLink(token){return N.url('games.html',{role:'member'},'invite='+encodeURIComponent(token));}
+function inviteText(c,seat){return 'NINETY · Carrom\n'+c.title+'\n'+c.club+'\n'+date(c.at)+(seat?'\n'+seat.name+' · your private seat':'')+'\n'+(seat?'Accept your invitation: ':'View match: ')+invitationLink(seat?.token||c.eventToken);}
+function ics(c){const esc=s=>String(s).replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n');const ds=x=>new Date(x).toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');if(!c.at)throw Error('This match has no scheduled time');const desc=c.eventToken?invitationLink(c.eventToken):'Open My NINETY';return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//NINETY//Carrom//EN','BEGIN:VEVENT','UID:'+c.id+'@ninety','DTSTAMP:'+ds(Date.now()),'DTSTART:'+ds(c.at),'DTEND:'+ds(Date.parse(c.at)+3600000),'SUMMARY:'+esc(c.title),'DESCRIPTION:'+esc(desc),'STATUS:'+(c.status==='cancelled'?'CANCELLED':'CONFIRMED'),'END:VEVENT','END:VCALENDAR',''].join('\r\n');}
+async function readSession(){
+ try{const s=await N.session(role);user=s?.user||null;if(!user)return;
+ ctx=await N.rpc('ninety_platform_context_v81');
+ profileRequired=role==='member'&&!ctx.profile;
+ }catch(e){if(user)message('Platform services unavailable: '+e.message+'. Tambola and local Carrom remain available.',true);}
+ const side=$('sideAccount');side.replaceChildren(el('strong',ctx?.profile?.name||user?.email||'Welcome'),el('p',user?(role==='host'?'Host workspace':'Player account'):'Sign in to view your games.','sub'),link(user?'Account':'Sign in',route('account'),'button'));
+ $('adminNav').hidden=!ctx?.admin||role!=='host';
+}
+async function loadCarrom(){if(!ctx)return;rows=asArray(await N.rpc('ninety_carrom_list_v81'));}
+async function loadTambola(page){
+ if(!user)return [];
+ if(role==='host'){
+  if(!ctx?.host)return [];
+  if(page==='calendar')return asArray(await N.rpc('ninety_calendar_manage_v667',{op:'list'})).map(x=>({...x,game:'tambola',status:x.cancelled?'cancelled':x.roomState||'scheduled',at:x.startsAt,club:x.club||x.clubLabel}));
+  if(page==='my'||page==='history')return asArray(await N.rpc('ninety_history_v605',{archived:false,page_offset:0})).map(x=>({...x,game:'tambola',status:String(x.status||'').toLowerCase(),title:x.title||x.finale?.occasion||x.occasion||'Tambola game',club:x.club||x.finale?.club||x.club_label||'One-off game',at:x.completed_at||x.started_at||x.sort_at||x.created_at}));
+ }else{
+  if(page==='calendar')return asArray(await N.rpc('ninety_my_calendar_v61',{calendar_year:year})).map(x=>({...x,game:'tambola',status:x.cancelled?'cancelled':'scheduled',at:x.startsAt}));
+  if(page==='history'){const d=await N.rpc('ninety_member_records_v604',{period:'all',page_offset:0});return asArray(d.history).map(x=>({...x,game:'tambola',status:'completed'}));}
+  if(page==='my')return asArray(await N.rpc('ninety_member_games_v698')).map(x=>({...x,game:'tambola',status:x.state}));
+ }
+ return [];
+}
+function row(c,mode='my'){
+ const isCarrom=c.game==='carrom',s=status(c).toLowerCase(),id=c.id||c.event||c.room;
+ const meta=[isCarrom?'Carrom':'Tambola',c.club||'One-off game',c.at?date(c.at):null].filter(Boolean).join(' · ');
+ let a;
+ if(isCarrom)a=link(s==='live'?'Open match':s==='completed'?'View result':'Open event',route('match',{match:id}),'button');
+ else if(role==='member'&&c.canJoin&&UUID.test(c.room||'')){a=button('Join Tambola',()=>perform(a,async()=>{const v=await N.rpc('ninety_account_join_v698',{rid:c.room});if(!/^\d{6}$/.test(String(v.code))||!UUID.test(v.invitation))throw Error('Private access unavailable');location.href=N.url('index.html',{room:v.code},'invite='+encodeURIComponent(v.invitation));}),'primary');}
+ else if(role==='member'&&UUID.test(c.event||(mode==='calendar'?c.id:'')||'')){a=link('View invitation',N.url('index.html',{},'my-event='+encodeURIComponent(c.event||c.id)),'button');}
+ else a=link(mode==='calendar'?'Open Tambola calendar':mode==='history'?'Open Tambola history':'Open Tambola',legacy(role,mode==='calendar'?'calendar':mode==='history'?'history':null),'button');
+ const at=c.at&&Number.isFinite(Date.parse(c.at))?new Date(c.at):null;
+ return div('row-card',mode==='calendar'&&at?div('date-tile',el('strong',at.getDate()),el('small',at.toLocaleString('en',{month:'short'}).toUpperCase())):null,div('info',pill(c),el('h3',c.title||'Tambola game'),el('p',meta),c.delayMessage?el('p',c.delayMessage):null),action(a));
+}
+function gameCards(){
+ const tambArt=div('game-art tambola',div('balls',el('span','12'),el('span','55'),el('span','90'))),img=el('img');img.src='carrom/board-preview.png';img.alt='Carrom board';const carArt=div('game-art carrom',img);
+ return div('games',div('game-card',tambArt,div('game-info',el('h2','Tambola'),el('p','The game you already know and love.','sub'),action(link('Play Tambola',N.url('index.html'),'button primary'),...(role==='host'?[link('Host',legacy('host'),'button')]:[])))),
+ div('game-card',carArt,div('game-info',el('h2','Carrom'),el('p','Precision, skill and a little friendly competition.','sub'),action(link('Practice & local play',N.url('carrom/index.html'),'button primary'),ctx?.canCreate&&role==='host'?button('Create match',()=>go('create')):button('My matches',()=>go('my'))))));
+}
+function home(){const live=rows.find(x=>!x.archived&&x.status==='live');const waiting=rows.filter(x=>!x.archived&&x.status==='waiting').sort((a,b)=>(Date.parse(a.at)||Infinity)-(Date.parse(b.at)||Infinity))[0];const next=live||waiting;root.append(heading('Choose your game','Your club, your friends, your games.'));if(next)root.append(div('banner',el('span',live?'LIVE NOW':'YOUR NEXT GAME','kicker'),el('h2',next.title),el('p','Carrom · '+next.club+' · '+date(next.at),'sub'),action(link(live?'Open match':'View event',route('match',{match:next.id}),'button'))));root.append(gameCards());if(!user)root.append(section('Play with your people',[panel(el('p','Sign in with your existing NINETY account to see your invitations, clubs and results.'),action(button('Sign in',()=>go('account'),'primary')))]));}
+function login(){
+ root.append(heading('Your '+(role==='host'?'host':'player')+' account','Use the NINETY account you already have.'));
+ const f=el('form',null,'form'),[l,e]=field('Email address','email','',true),[p,pw]=field('Password','password','',true);e.autocomplete='email';pw.autocomplete='current-password';
+ const submit=el('button','Sign in','primary');submit.type='submit';f.append(l,p,submit);
+ f.onsubmit=ev=>{ev.preventDefault();perform(submit,async()=>{const {error}=await N.client(role).auth.signInWithPassword({email:e.value.trim(),password:pw.value});if(error)throw Error(error.message);pw.value='';await readSession();await loadCarrom();if(invite){tab='invite';await render(false);}else go('my');});};
+ root.append(div('panel login',f,div('section',action(link(role==='member'?'Create account or reset password':'Host registration & password recovery',authLink(),'button')))));
+}
+function account(){if(!user){login();return;}root.append(heading('Your NINETY account',user.email||''));root.append(panel(el('h2',ctx?.profile?.name||(role==='host'?'Host account':'Player profile')),el('p',profileRequired?'Complete your profile so your invitation can match your mobile number.':'Your existing account is shared across games.','sub'),action(link(profileRequired?'Complete player profile':'Manage existing account',authLink(),'button primary'),button('Sign out',async()=>{if(!confirm('Sign out of this '+role+' account?'))return;await N.client(role).auth.signOut({scope:'local'});location.href=route('home');}))));}
+function filterBar(){return div('filter',...['all','tambola','carrom'].map(x=>{const b=button(x==='all'?'All games':x==='tambola'?'Tambola':'Carrom',()=>{filter=x;render(false);});b.setAttribute('aria-pressed',String(filter===x));return b;}));}
+function listPage(page){
+ const title={my:'My games',calendar:'Game calendar',history:'Game history'}[page];
+ root.append(heading(title,page==='my'?'Your live and upcoming games.':page==='calendar'?'All game nights, in one place.':'Game-specific scores and reports stay separate.',...(role==='host'&&ctx?.canCreate&&page!=='history'&&(page!=='calendar'||ctx.canSchedule)?[button(page==='calendar'?'Schedule a game':'Create a game',()=>go('create',{schedule:page==='calendar'?'1':null}),'primary')]:[]),button('Refresh',()=>render(true))));
+ if(!user){root.append(panel(el('p','Sign in to view your games.'),button('Sign in',()=>go('account'),'primary')));return;}
+ const local=rows.filter(x=>page==='history'?x.status==='completed'||x.status==='cancelled':page==='calendar'?x.at&&!x.archived&&new Date(x.at).getFullYear()===year:!x.archived&&['waiting','live'].includes(x.status));
+ const old=tamb.filter(x=>page==='history'?['completed','cancelled'].includes(status(x).toLowerCase()):page==='my'?!['completed','cancelled'].includes(status(x).toLowerCase()):!x.archived&&(!x.at||new Date(x.at).getFullYear()===year));
+ const ordered=[...local,...old].filter(x=>filter==='all'||x.game===filter);
+ ordered.sort((a,b)=>page==='history'?(Date.parse(b.completedAt||b.at||b.createdAt)||0)-(Date.parse(a.completedAt||a.at||a.createdAt)||0):((a.status==='live'?0:1)-(b.status==='live'?0:1))||((Date.parse(a.at)||Infinity)-(Date.parse(b.at)||Infinity)));
+ const bar=div('section-title',filterBar(),page==='calendar'?action(button('‹',()=>{year--;render(true);}),el('strong',year),button('›',()=>{year++;render(true);})):null);
+ root.append(panel(bar,...(ordered.length?ordered.map(c=>row(c,page)):[empty('No games in this view.')]),...(page==='history'?[div('section',link('Complete Tambola reports & settlements',legacy(role,'history'),'button'))]:[])));
+}
+function clubs(){root.append(heading('Your clubs','One club. Every game.',...(role==='host'?[link('Manage club rosters',legacy('host','clubs'),'button')]:[])));if(!user){root.append(panel(el('p','Sign in to access your clubs.'),button('Sign in',()=>go('account'),'primary')));return;}const items=role==='host'?asArray(ctx?.ownedClubs):asArray(ctx?.memberClubs);if(!items.length){root.append(empty('No linked clubs yet. Existing club memberships appear automatically.'));return;}
+ for(const c of items){const matches=rows.filter(x=>x.clubId===c.id),complete=matches.filter(x=>x.status==='completed'),stats=div('stats',div('stat',el('strong',asArray(c.roster).length||'—'),el('small','Members')),div('stat',el('strong',complete.length),el('small','Carrom matches')),div('stat',el('strong',matches.filter(x=>x.status==='waiting'||x.status==='live').length),el('small','Upcoming/live')));
+ root.append(div('section',panel(div('section-title',el('h2',c.label)),stats,div('section',action(role==='host'?link('Tambola setup',legacy('host','club',{club:c.label}),'button'):link('Tambola records',legacy('member'),'button'),role==='host'&&ctx?.canCreate?button('Create Carrom match',()=>go('create',{club:c.id}),'primary'):link('My games',route('my'),'button'))),...complete.slice(0,3).map(x=>row(x,'history')))));}
+}
+function create(){
+ root.append(heading('Create a game','Choose a game, then configure its own setup.'));
+ if(role!=='host'||!user||!ctx?.canCreate){root.append(panel(el('p','Sign in with an authorised host account.'),link('Host login',legacy('host'),'button primary')));return;}
+ const g=div('filter'),tc=button('Tambola',()=>location.href=legacy('host',new URLSearchParams(location.search).get('schedule')==='1'?'calendar':null)),cc=button('Carrom',()=>{});cc.setAttribute('aria-pressed','true');g.append(tc,cc);root.append(g);
+ if(!ctx.enabled){root.append(div('section',panel(el('h2','Connected Carrom is not enabled'),el('p','The Super Admin must deploy and validate the simulator before enabling online matches. Practice and local games are available.','sub'),link('Open local Carrom',N.url('carrom/index.html'),'button primary'))));return;}
+ const f=el('form',null,'form'),[tl,t]=field('Match title','text','Carrom match',true);t.maxLength=100;
+ const owned=asArray(ctx.ownedClubs),[cl,c]=select('Club',[['','One-off game'],...owned.map(x=>[x.id,x.label])],clubSelected||'');
+ const [atL,at]=field('Scheduled date and time (optional)','datetime-local');if(!ctx.canSchedule){at.disabled=true;}else if(new URLSearchParams(location.search).get('schedule')==='1'){at.required=true;}
+ const players=el('fieldset');players.append(el('legend','Players — white and black'));let seatInputs=[];
+ function roster(){players.replaceChildren(el('legend','Players — white and black'));seatInputs=[];const club=owned.find(x=>x.id===c.value);
+ for(let i=0;i<2;i++){if(club){const [l,s]=select(i===0?'White player':'Black player',[['','Choose member'],...asArray(club.roster).map((x,k)=>[String(k),x.name+' · '+String(x.phone).slice(-4)])]);s.required=true;players.append(l);seatInputs.push(()=>{const v=club.roster[Number(s.value)];if(s.value===''||!v)throw Error('Choose both players');return {name:v.name,phone:String(v.phone)};});}else{const [nl,n]=field(i===0?'White player name':'Black player name','text','',true),[pl,p]=field('Mobile with country code','tel','',true);n.maxLength=100;players.append(div('grid2',nl,pl));seatInputs.push(()=>({name:n.value.trim(),phone:p.value.trim()}));}}
+ }c.onchange=roster;roster();
+ const [fl,format]=select('Match format',[['match','Full match · 25 points / 8 boards'],['single','Single board']]);
+ const [sl,surface]=select('Surface',[['standard','Standard'],['fast','Fast'],['grippy','Grippy']]);
+ const [bl,theme]=select('Board finish',[['classic','Classic teak'],['maple','Tournament maple'],['walnut','Heritage walnut'],['emerald','Emerald edition']]);
+ const [gl,guide]=select('Aiming assistance',[['standard','Standard'],['beginner','Beginner'],['expert','Expert']]);
+ const [pl,policy]=select('Player access',[['secure','Secure · private link / recognised account'],['trusted','Trusted group · unverified mobile match']]);
+ N.rpc('ninety_access_default_v698',{op:'read'}).then(v=>{if(['secure','trusted'].includes(v))policy.value=v;}).catch(()=>{});
+ const spect=el('input');spect.type='checkbox';const sp=el('label','Allow securely linked club members to watch','check');sp.prepend(spect);
+ const submit=el('button','Create match & invitations','primary');submit.type='submit';
+ f.append(tl,div('grid2',cl,atL),players,div('grid2',fl,sl,bl,gl,pl),sp,el('p','Players accept using their existing account. The host starts after both players accept. Trusted mobile access is limited to this match.','sub'),submit);
+ f.onsubmit=ev=>{ev.preventDefault();perform(submit,async()=>{const seats=seatInputs.map(x=>x());if(seats[0].phone===seats[1].phone)throw Error('Choose two different players');const card=await N.rpc('ninety_carrom_create_v81',{title_in:t.value,club_in:c.value||null,seats_in:seats,starts_in:at.value?new Date(at.value).toISOString():null,surface_in:surface.value,theme_in:theme.value,guide_in:guide.value,format_in:format.value,policy_in:policy.value,spectators_in:spect.checked});go('match',{match:card.id});});};root.append(div('section',panel(f)));
+}
+function gameURL(c){return N.url('carrom/index.html',{match:c.id,role});}
+async function matchPage(mid){
+ if(!UUID.test(mid||'')){root.append(empty('Match unavailable.'));return;}
+ let c;try{c=await N.rpc('ninety_carrom_view_v81',{mid});}catch(e){root.append(heading('Carrom match'),panel(el('p',e.message),button('Return to My games',()=>go('my'))));return;}
+ if(tab!=='match'&&tab!=='invite')return;
+ const s=c.status,win=c.winner;
+ root.append(heading(c.title,'Carrom · '+c.club,button('Refresh',()=>render(false))));
+ const p=panel(div('section-title',pill(c),el('span',date(c.at),'sub')),c.delayMessage?el('p',c.delayMessage,'notice'):null,el('h2',s==='waiting'?'Players':s==='completed'?'Final result':s==='cancelled'?'Match cancelled':'Match overview'));
+ for(const seat of asArray(c.seats)){const n=div('seat',div('',el('strong',(seat.seat===0?'White · ':'Black · ')+seat.name),el('p',seat.joined?(seat.answer==='yes'?'Accepted':'Declined'):'Not joined','sub')),el('span',seat.answer,'pill'));if(c.isHost&&seat.token&&s==='waiting')n.append(action(button('Share private invitation',()=>share(inviteText(c,seat)))));p.append(div('row-card',n));}
+ if(c.claimSeat!==null&&c.claimSeat!==undefined&&s==='waiting'){const b=button('Accept & join match',()=>perform(b,async()=>{await N.rpc('ninety_carrom_claim_v81',{mid,seat_no:c.claimSeat,answer_in:'yes'});render(false); }),'primary');p.append(div('section',b));}
+ if(c.mySeat!==null&&c.mySeat!==undefined&&s==='waiting'){const yes=button('Confirm attendance',()=>perform(yes,async()=>{await N.rpc('ninety_carrom_claim_v81',{mid,seat_no:c.mySeat,answer_in:'yes'});render(false);}),'primary'),no=button('Decline',()=>perform(no,async()=>{await N.rpc('ninety_carrom_claim_v81',{mid,seat_no:c.mySeat,answer_in:'no'});render(false);}));p.append(div('section',action(yes,no)));}
+ if(c.score)p.append(div('results',...c.score.map((v,i)=>div('result',el('span',c.seats[i].name,'sub'),el('strong',v+' pts')))));
+ if(s==='completed'){p.append(el('p',win===null||win===undefined?'Match complete':c.seats[win].name+' wins!'));const text=()=>['NINETY · Carrom',c.title,c.club,...c.seats.map((x,i)=>x.name+': '+c.score[i]+' points'),win!==null&&win!==undefined?'Winner: '+c.seats[win].name:'Completed'].join('\n');p.append(div('section',action(link('View final board',gameURL(c),'button primary'),button('Share result',()=>share(text())),button('Download report',()=>saveFile('ninety-carrom-'+c.id+'.txt',text())))));}
+ if(s==='live'||s==='waiting'&&(c.isHost||c.mySeat!==null&&c.mySeat!==undefined)){p.append(div('section',action(link(s==='live'?'Open match':'Open match lobby',gameURL(c),'button primary'))));}
+ if(s==='waiting'&&!c.isHost&&c.mySeat!==null)p.append(el('p','Your seat is saved. The host starts the match after both players accept. Open the match lobby to wait; it will follow the server automatically.','notice'));
+ if(c.isHost&&s==='waiting'&&ctx?.canSchedule){
+ const edit=el('details');edit.append(el('summary','Reschedule / announce delay'));
+ const f=el('form',null,'form'),[l,a]=field('New date and time','datetime-local','',true),[ml,m]=field('Message to invited players','text',c.delayMessage||'');m.maxLength=240;
+ const submit=el('button','Save updated schedule','primary');submit.type='submit';f.append(l,ml,el('p','Existing acceptances and invitation links are retained.','sub'),submit);
+ f.onsubmit=e=>{e.preventDefault();perform(submit,async()=>{await N.rpc('ninety_carrom_reschedule_v81',{mid,expected:c.revision,starts_in:new Date(a.value).toISOString(),message_in:m.value});render(false);});};edit.append(f);p.append(div('section',edit));
+ }
+ if(c.isHost&&c.eventToken){const items=[button('Share event link',()=>share(inviteText(c)))];if(c.at)items.push(button('Add to calendar',()=>saveFile('ninety-carrom.ics',ics(c),'text/calendar')));p.append(div('section',action(...items)));}
+ if(c.isHost){const doOp=(op,confirmation)=>async()=>{await N.rpc('ninety_carrom_manage_v81',{mid,op,expected:c.revision,confirmation});if(op==='delete')go('my');else render(false);};let ops=[];
+  if(s==='waiting'||s==='live'){const b=button('Cancel match',()=>{const phrase=s==='live'?'CANCEL STARTED MATCH':'CANCEL';if(s==='live'?prompt('Type '+phrase+' to cancel without results.')===phrase:confirm('Cancel this unused match?'))perform(b,doOp('cancel',phrase));},'danger');ops.push(b);}
+  if(s==='waiting'){const b=button('Delete unused event',()=>{if(confirm('Delete this unused event and invalidate invitations?'))perform(b,doOp('delete','DELETE'));},'danger');ops.push(b);}
+  if(s==='completed'||s==='cancelled'){const b=button(c.archived?'Restore event':'Archive event',()=>perform(b,doOp(c.archived?'restore':'archive',null)));ops.push(b);}
+  if(ops.length)p.append(div('section',action(...ops)));
+ }
+ if(c.at&&!c.isHost)p.append(div('section',action(button('Add to calendar',()=>saveFile('ninety-carrom.ics',ics(c),'text/calendar')))));
+ root.append(p);
+}
+async function invitationPage(){
+ if(!UUID.test(invite||'')){root.append(empty('Invitation unavailable.'));return;}
+ try{publicInvite=await N.rpc('ninety_carrom_invite_v81',{invite});}catch(e){root.append(heading('Invitation unavailable'),el('p',e.message,'notice'));return;}
+ const c=publicInvite;root.append(heading(c.title,'Carrom · '+c.club),panel(pill(c),el('h2',c.personal?'Your private invitation':'Game invitation'),el('p',date(c.at),'sub'),c.delayMessage?el('p',c.delayMessage,'notice'):null,c.name?el('p','Invited player: '+c.name):null));
+ if(c.status==='cancelled'){root.append(div('section',empty('The host cancelled this match.')));return;}
+ if(c.status==='completed'){root.append(div('section',panel(el('h2','Match completed'),el('p',c.score?'Final score: '+c.score.map((x,i)=>(c.players?.[i]||['White','Black'][i])+' '+x).join(' · '):'Open your account to view results.'))));return;}
+ if(!user){root.append(div('section',panel(el('p','Sign in with your existing NINETY account to accept.'),button('Sign in',()=>{N.rememberReturn(location.href);location.href=legacy('member');},'primary'))));return;}
+ if(profileRequired){root.append(div('section',panel(el('p','Complete your player profile with the mobile number your host uses.'),link('Complete profile',legacy('member'),'button primary'))));return;}
+ if(c.personal&&c.status==='waiting'){const submit=(answer)=>{const b=button(answer==='yes'?'Accept invitation':'Decline',()=>perform(b,async()=>{const data=await N.rpc('ninety_carrom_claim_v81',{mid:c.id,seat_no:c.seat,invite,answer_in:answer});location.replace(route('match',{match:data.id}));}),answer==='yes'?'primary':'');return b;};root.append(div('section',panel(action(submit('yes'),submit('no')))));}
+ else root.append(div('section',panel(link('Open match',route('match',{match:c.id}),'button primary'),el('p','Access is available to selected players and permitted spectators.','sub'))));
+}
+async function admin(){root.append(heading('Platform administration','Carrom permissions are separate from Tambola.',link('Existing Super Admin',legacy('host','admin'),'button')));if(!ctx?.admin||role!=='host'){root.append(empty('Super Admin only.'));return;}const data=await N.rpc('ninety_carrom_admin_v81',{op:'read'}),box=panel(el('h2','Connected Carrom'),el('p',data.enabled?'Online matches enabled.':'Online matches disabled. Deploy and validate the simulator first.','sub'),div('stats',...['waiting','live','completed'].map(x=>div('stat',el('strong',data[x]),el('small',x)))),div('section',action(button(data.enabled?'Disable connected Carrom':'Enable connected Carrom',async e=>{if(!confirm(data.enabled?'Pause all connected Carrom actions?':'Confirm that the V8.1 schema and Edge Function were deployed and staging tests passed.'))return;await perform(e.currentTarget,async()=>{if(!data.enabled)await N.health();await N.rpc('ninety_carrom_admin_v81',{op:'set',enabled_in:!data.enabled});await readSession();render(false);});},'primary'))));
+ for(const h of asArray(data.hosts)){const b=button(h.enabled?'Disable':'Enable',()=>perform(b,async()=>{await N.rpc('ninety_carrom_admin_v81',{op:'set',enabled_in:!h.enabled,host_in:h.id});render(false);}));box.append(div('row-card',div('info',el('strong',h.email),el('p',h.enabled?'Carrom permitted (subject to host rights)':'Carrom creation disabled')),b));}root.append(box);}
+async function render(refresh=false){
+ const seq=++jobs;loading=true;root.replaceChildren(el('p','Loading…','sub'));message('');
+ for(const b of document.querySelectorAll('[data-page]'))b.setAttribute('aria-current',b.dataset.page===tab?'page':'false');
+ try{
+  if(refresh&&ctx){try{await loadCarrom();}catch(e){message('Carrom list unavailable: '+e.message,true);}if(['my','calendar','history'].includes(tab)){try{tamb=await loadTambola(tab);}catch(e){tamb=[];message('Tambola records temporarily unavailable. The original workspace remains available.',true);}}}
+  if(seq!==jobs)return;root.replaceChildren();
+  if(tab==='home')home();else if(tab==='account')account();else if(['my','calendar','history'].includes(tab))listPage(tab);else if(tab==='clubs')clubs();else if(tab==='create')create();else if(tab==='match')await matchPage(currentId);else if(tab==='invite')await invitationPage();else if(tab==='admin')await admin();else home();
+ }catch(e){if(seq===jobs){root.replaceChildren(heading('Could not open this page'),panel(el('p',e.message),button('Try again',()=>render(true))));}}finally{if(seq===jobs)loading=false;}
+}
+for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>go(b.dataset.page);
+$('memberRole').setAttribute('aria-pressed',String(role==='member'));$('hostRole').setAttribute('aria-pressed',String(role==='host'));
+$('memberRole').onclick=()=>location.href=N.url('games.html',{role:'member'},location.hash.slice(1));
+$('hostRole').onclick=()=>location.href=N.url('games.html',{role:'host'});
+window.addEventListener('popstate',()=>location.reload());
+(async()=>{if(invite&&role==='host'){location.replace(N.url('games.html',{role:'member'},location.hash.slice(1)));return;}if(invite)tab='invite';await readSession();await render(true);})();
+})();
