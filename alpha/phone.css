@@ -1,0 +1,4 @@
+.n832-phone{display:grid;grid-template-columns:minmax(100px, min(36%, 150px)) minmax(0,1fr);gap:8px;align-items:center;width:100%;min-width:0}
+.n832-phone>input,.n832-phone>select{width:100%!important;min-width:0!important;max-width:100%;margin:0!important;box-sizing:border-box;min-height:44px}
+.n832-phone-help{display:block;font-size:.78rem;line-height:1.4;color:inherit;opacity:.78;margin-top:4px}
+@media(max-width:340px){.n832-phone{grid-template-columns:minmax(0,1fr)}}

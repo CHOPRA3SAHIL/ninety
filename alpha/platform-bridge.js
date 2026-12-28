@@ -1,8 +1,10 @@
-/* NINETY V8.3.1: role-aware links and guided setup, preserving existing game state and handlers. */
+/* NINETY V8.3.2: role-aware links and guided setup, preserving existing game state and handlers. */
 (()=>{'use strict';
  const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),role=q.has('hostLogin')?'host':'member';
  const url=(page,role,extra={})=>{const u=new URL('games.html',location.href);u.searchParams.set('role',role);u.searchParams.set('page',page);for(const [k,v] of Object.entries(extra))if(v)u.searchParams.set(k,v);return u.href;};
  const pending=()=>{try{const raw=JSON.parse(sessionStorage.getItem('n81-platform-return')||'null');if(!raw||raw.expires<Date.now()||raw.project!==window.NINETY_SUPABASE?.url)return null;const u=new URL(raw.url);return u.origin===location.origin&&u.pathname===new URL('games.html',location.href).pathname?u.href:null;}catch{return null;}};
+ // Only resume a same-project, same-origin member invitation saved by the portal.
+ window.n832ReturnInvitation=()=>{const href=pending();if(!href||q.get('n81')!=='return')return false;const u=new URL(href);if(u.searchParams.get('role')!=='member'||!/^#invite=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(u.hash))return false;try{sessionStorage.removeItem('n81-platform-return');}catch{}location.replace(u.href);return true;};
  function anchor(text,href,cls='btn btn-secondary'){const a=document.createElement('a');a.className=cls;a.textContent=text;a.href=href;a.style.textDecoration='none';a.style.display='inline-flex';a.style.alignItems='center';a.style.justifyContent='center';return a;}
  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=new URL('setup-flow.css',location.href).href;document.head.append(sheet);
  const button=(text,fn,cls='btn btn-secondary')=>{const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;return b;};
