@@ -1,4 +1,4 @@
-/* NINETY V8.1.1: role-aware links and guided setup, preserving existing game state and handlers. */
+/* NINETY V8.2.0: role-aware links and guided setup, preserving existing game state and handlers. */
 (()=>{'use strict';
  const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),role=q.has('hostLogin')?'host':'member';
  const url=(page,role,extra={})=>{const u=new URL('games.html',location.href);u.searchParams.set('role',role);u.searchParams.set('page',page);for(const [k,v] of Object.entries(extra))if(v)u.searchParams.set(k,v);return u.href;};
@@ -25,13 +25,18 @@
    const footer=document.createElement('div');footer.className='n811-step-footer';footer.append(button(i===0?'Back to overview':'Back to '+sequence[i-1],()=>open(i===0?'Overview':sequence[i-1])),button(i===3?'Review setup':'Continue to '+sequence[i+1],()=>open(i===3?'Overview':sequence[i+1]),'btn btn-primary'));p.append(footer);
   });
  }
+ function commonJoin(){
+  const f=$('n4RoomJoin')?.querySelector('form'),c=$('n44RoomCode'),i=$('n44Invite');if(!f||!c||!i||f.dataset.n82Join)return;
+  f.dataset.n82Join='1';c.maxLength=14;c.inputMode='text';c.pattern='[0-9]{6}|[Cc]-[0-9A-Fa-f]{12}';c.placeholder='Game code';i.required=false;const help=$('n44CodeHelp');if(help)help.textContent='Enter the game code for Tambola or Carrom. Add your private invitation code, or sign in to access a linked game.';
+  f.addEventListener('submit',e=>{const code=c.value.trim().toUpperCase(),token=i.value.trim();if(/^\d{6}$/.test(code)&&token)return;e.preventDefault();e.stopImmediatePropagation();const u=new URL(url('join','member'));u.hash='joinCode='+encodeURIComponent(code)+(token?'&joinToken='+encodeURIComponent(token):'');location.href=u.href;},true);
+ }
  function mount(){
   const l=$('landingPage');
   if(l&&!$('n81LandingLink')){const a=anchor('Explore all NINETY games',pending()||new URL('games.html',location.href).href);a.id='n81LandingLink';a.style.width='100%';const footer=l.querySelector('.n44-entry footer');if(footer)footer.before(a);else l.append(a);}
-  if(neutral&&l){const host=l.querySelector('.n44-host button');if(host&&!host.dataset.n811){host.dataset.n811='1';host.onclick=()=>location.href=url('home','host');}const player=$('n60MemberEntry');if(player&&!player.dataset.n811){player.dataset.n811='1';player.textContent='Players · My games & invitations';player.onclick=()=>location.href=url('my','member');}}
+  if(neutral&&l){commonJoin();const host=l.querySelector('.n44-host button');if(host&&!host.dataset.n811){host.dataset.n811='1';host.onclick=()=>location.href=url('home','host');}const player=$('n60MemberEntry');if(player&&!player.dataset.n811){player.dataset.n811='1';player.textContent='Players · My games & invitations';player.onclick=()=>location.href=url('my','member');}}
   const setup=$('adminSetup'),head=setup?.querySelector('.n605-workspace-head');
   if(head&&isVisible(setup)){const h=head.querySelector('h2');if(h&&h.textContent!=='Tambola setup')h.textContent='Tambola setup';
-    if(!$('n811GamePath')){const path=document.createElement('div');path.id='n811GamePath';const back=document.createElement('a');back.textContent='‹ Host dashboard';back.href=url('home','host');back.onclick=e=>{if(!confirm('Return to Games? Unpublished setup changes may not be saved.'))e.preventDefault();};const label=document.createElement('span');label.textContent=' / Tambola';path.append(back,label);head.before(path);}
+    if(!$('n811GamePath')){const path=document.createElement('div');path.id='n811GamePath';const back=document.createElement('a');back.textContent='‹ Host dashboard';back.href=url('home','host');back.onclick=e=>{if(!confirm('Return to Games? Unpublished setup changes may not be saved.'))e.preventDefault();};const label=document.createElement('span');label.textContent=' / Tambola';const home=document.createElement('a');home.textContent='NINETY home';home.href=new URL('index.html',location.href).href;home.onclick=back.onclick;path.append(back,label,document.createTextNode(' · '),home);head.before(path);}
    setupFlow(setup);
   }
   // No duplicate All games / Club games actions inside setup. The breadcrumb is the exit.
@@ -50,7 +55,7 @@
    else if(where==='clubs'&&$('n55Club')){handled=true;$('n55Club').scrollIntoView({block:'start'});}
    else if(where==='club'){
     const label=q.get('club'),clubs=window.n55Clubs?.planningClubs?.()||[];
-    if(label&&clubs.some(c=>c.label===label)){handled=true;try{window.n55Clubs.selectForPlanning(label);}catch(e){window.n66Notify?.(e.message);} }
+    if(label&&(label==='__oneoff__'||clubs.some(c=>c.label===label))){handled=true;try{if(label!=='__oneoff__'||window.n55Clubs.selectedForPlanning())window.n55Clubs.selectForPlanning(label);}catch(e){window.n66Notify?.(e.message);} }
    }else if(where==='admin'&&$('n60HostTools')&&!$('n60HostTools').hidden){handled=true;$('n60HostTools').querySelector('button')?.click();}
    else if(where==='history'){const hist=[...setup.querySelectorAll('summary')].find(x=>x.textContent.includes('Game history & cleanup'));if(hist){handled=true;hist.parentElement.open=true;hist.scrollIntoView({block:'start'});}}
   }
