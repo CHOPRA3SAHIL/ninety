@@ -1,15 +1,40 @@
-/* NINETY V8.1: additive navigation only; no modifications to Tambola game state or auth. */
+/* NINETY V8.1.1: role-aware links and guided setup, preserving existing game state and handlers. */
 (()=>{'use strict';
  const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),role=q.has('hostLogin')?'host':'member';
  const url=(page,role,extra={})=>{const u=new URL('games.html',location.href);u.searchParams.set('role',role);u.searchParams.set('page',page);for(const [k,v] of Object.entries(extra))if(v)u.searchParams.set(k,v);return u.href;};
  const pending=()=>{try{const raw=JSON.parse(sessionStorage.getItem('n81-platform-return')||'null');if(!raw||raw.expires<Date.now()||raw.project!==window.NINETY_SUPABASE?.url)return null;const u=new URL(raw.url);return u.origin===location.origin&&u.pathname===new URL('games.html',location.href).pathname?u.href:null;}catch{return null;}};
  function anchor(text,href,cls='btn btn-secondary'){const a=document.createElement('a');a.className=cls;a.textContent=text;a.href=href;a.style.textDecoration='none';a.style.display='inline-flex';a.style.alignItems='center';a.style.justifyContent='center';return a;}
+ const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=new URL('setup-flow.css',location.href).href;document.head.append(sheet);
+ const button=(text,fn,cls='btn btn-secondary')=>{const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=fn;return b;};
+ const isVisible=x=>!!x&&!x.classList.contains('hidden');
+ const neutral=!location.hash&&!q.has('room')&&!q.has('hostLogin')&&!q.has('member')&&!q.has('reset')&&!q.has('hostInvite');
+ function setupFlow(setup){
+  const nav=$('v22Navigation');if(!nav||$('n811Steps'))return;
+  const buttons=[...nav.children],open=name=>{const b=buttons.find(x=>x.textContent.trim()===name);b?.click();nav.scrollIntoView({block:'start',behavior:'smooth'});};
+  const pane=name=>[...setup.querySelectorAll('.v22-panel')].find(p=>p.querySelector('.v22-heading')?.textContent===name);
+  const labels=[['Players','Choose your roster and attending members.'],['Games','Select your mode, patterns and optional mini-games.'],['Funds','Configure points and prize distribution.'],['Settings','Set up themes, audio, notifications and rules.']];
+  buttons.forEach((b,i)=>{b.dataset.n811Step=i===0?'Review':String(i);if(i===1)b.setAttribute('aria-label','Players — roster and attendance');});
+  const overview=pane('Overview');if(!overview)return;
+  const intro=document.createElement('div');intro.id='n811Intro';intro.innerHTML='<strong>Prepare your Tambola game</strong><p>Choose your club or one-off game, then configure your roster and rules. Review the players before generating tickets.</p>';
+  const steps=document.createElement('div');steps.id='n811Steps';for(const [name,desc] of labels){const b=button(name,()=>open(name));const text=document.createElement('small');text.textContent=desc;b.append(text);steps.append(b);}
+  const note=overview.querySelector(':scope > .v22-note');if(note?.textContent.startsWith('Configure Players'))note.hidden=true;
+  const metrics=$('v22Overview');if(metrics){metrics.after(steps);metrics.before(intro);}else overview.append(intro,steps);
+  const review=overview.querySelector('button[onclick="setupPlayers()"]');if(review)review.textContent='Review players & generate tickets';
+  const sequence=['Players','Games','Funds','Settings'];
+  sequence.forEach((name,i)=>{const p=pane(name);if(!p)return;const desc=document.createElement('p');desc.className='n811-pane-info';desc.textContent=labels[i][1];p.querySelector('.v22-heading')?.after(desc);
+   const footer=document.createElement('div');footer.className='n811-step-footer';footer.append(button(i===0?'Back to overview':'Back to '+sequence[i-1],()=>open(i===0?'Overview':sequence[i-1])),button(i===3?'Review setup':'Continue to '+sequence[i+1],()=>open(i===3?'Overview':sequence[i+1]),'btn btn-primary'));p.append(footer);
+  });
+ }
  function mount(){
-  const l=$('landingPage');if(l&&!$('n81LandingLink')){const a=anchor('Explore all NINETY games',pending()||url('home','member'));a.id='n81LandingLink';a.style.width='100%';const footer=l.querySelector('.n44-entry footer');if(footer)footer.before(a);else l.append(a);}
-  const setup=$('adminSetup'),tools=setup?.querySelector('.n666-workspace-actions');if(tools&&!$('n81HostGames')){const a=anchor('All games',url('home','host'));a.id='n81HostGames';tools.prepend(a);}
-  const club=$('n55Club');if(club&&!club.querySelector('[data-n81-club]')&&!setup?.classList.contains('hidden')){
-   const a=anchor('Open club games',url('clubs','host'));a.dataset.n81Club='1';const heading=club.querySelector('header');if(heading)heading.after(a);else club.prepend(a);
+  const l=$('landingPage');
+  if(l&&!$('n81LandingLink')){const a=anchor('Explore all NINETY games',pending()||new URL('games.html',location.href).href);a.id='n81LandingLink';a.style.width='100%';const footer=l.querySelector('.n44-entry footer');if(footer)footer.before(a);else l.append(a);}
+  if(neutral&&l){const host=l.querySelector('.n44-host button');if(host&&!host.dataset.n811){host.dataset.n811='1';host.onclick=()=>location.href=url('home','host');}const player=$('n60MemberEntry');if(player&&!player.dataset.n811){player.dataset.n811='1';player.textContent='Players · My games & invitations';player.onclick=()=>location.href=url('my','member');}}
+  const setup=$('adminSetup'),head=setup?.querySelector('.n605-workspace-head');
+  if(head&&isVisible(setup)){const h=head.querySelector('h2');if(h&&h.textContent!=='Tambola setup')h.textContent='Tambola setup';
+    if(!$('n811GamePath')){const path=document.createElement('div');path.id='n811GamePath';const back=document.createElement('a');back.textContent='‹ Host dashboard';back.href=url('home','host');back.onclick=e=>{if(!confirm('Return to Games? Unpublished setup changes may not be saved.'))e.preventDefault();};const label=document.createElement('span');label.textContent=' / Tambola';path.append(back,label);head.before(path);}
+   setupFlow(setup);
   }
+  // No duplicate All games / Club games actions inside setup. The breadcrumb is the exit.
   for(const dialog of document.querySelectorAll('.n680-page[open]')){
    const header=dialog.querySelector('.n60-head'),title=header?.querySelector('h2')?.textContent;
    if(!header||header.querySelector('[data-n81-link]')||!['My NINETY','My game calendar','Club game calendar','Game calendar','Platform administration'].includes(title))continue;
@@ -19,7 +44,7 @@
  }
  let handled=false;
  function route(){
-  if(handled||!q.has('n81'))return;const where=q.get('n81'),setup=$('adminSetup');
+  if(handled||!q.has('n81'))return;const where=q.get('n81'),setup=$('adminSetup');if(role==='member'&&where==='return'&&isVisible($('landingPage'))&&$('n60MemberEntry')&&!document.querySelector('.n680-page[open]')){handled=true;$('n60MemberEntry').click();return;}
   if(role==='host'&&!setup?.classList.contains('hidden')&&window.n66HostIdentity?.()){
    if(where==='calendar'&&window.n664OpenCalendar){handled=true;window.n664OpenCalendar();}
    else if(where==='clubs'&&$('n55Club')){handled=true;$('n55Club').scrollIntoView({block:'start'});}
