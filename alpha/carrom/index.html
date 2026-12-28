@@ -71,7 +71,7 @@
 </div>
 <p class="footline" id="footerNote">Local practice · No account or internet required. Local matches use digital club rules.</p>
 </main>
-<script>(()=>{const q=new URLSearchParams(location.search),from=q.get('demo')==='1'?q.get('returnRole'):q.get('role');if(['host','member'].includes(from))document.getElementById('gameHub').href='../games.html?role='+from;})();
+<script>(()=>{const q=new URLSearchParams(location.search),from=q.get('demo')==='1'?q.get('returnRole'):q.get('role');if(['host','member'].includes(from)){const a=document.getElementById('gameHub');a.href='../games.html?role='+from+'&page=carrom';a.textContent='Carrom workspace';}})();
 window.n81OnlineReady=(()=>{const q=new URLSearchParams(location.search);if(!q.has('match'))return Promise.resolve();const load=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(Error('Online services unavailable'));document.head.append(s);});if(q.get('demo')==='1')return load('demo-client.js').then(()=>load('demo-simulator.js'));return load('../ninety-config.js').then(()=>load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js')).then(()=>load('../platform-client.js'));})();</script>
 <script>
 /* NINETY Carrom Lab — deterministic, fixed-step planar rigid-disc engine.
@@ -797,7 +797,7 @@ function onlineControls(){
  for(const id of ['scenario','surface','theme','guide','drag','restitution','practice','local','academy'])$(id).disabled=true;
  for(const id of ['position','angle','power','center','strike','fineLeft','fineRight'])$(id).disabled=!onlineCanShoot();
  const c=networkCard;document.querySelector('.topline h1').textContent='Connected Carrom';setText('modeIntro',demoMode?'Browser-local preview · shared board and turns':'Online match · server-validated turns and scores');$('onlinePanel').dataset.demo=String(demoMode);$('onlinePanel').dataset.waiting=String(!c||c.status==='waiting');$('carromLayout').hidden=!c||c.status==='waiting'||c.status==='cancelled';$('onlineDemoNav').hidden=true;
- setText('footerNote',demoMode?'NINETY V8.2.0 · Preview only · No database changes or real match records.':'NINETY V8.2.0 · Online match · Only confirmed server results are recorded.');
+ setText('footerNote',demoMode?'NINETY V8.3.0 · Preview only · No database changes or real match records.':'NINETY V8.3.0 · Online match · Only confirmed server results are recorded.');
  setText('modeNote','The host sets surface, finish and guide. Audio and replay are local preferences.');
  $('onlineStart').hidden=!(c?.isHost&&c.status==='waiting');$('onlineStart').disabled=onlineBusy||!c?.canStart||!c?.enabled||!!onlineFault;
  $('onlineAccept').hidden=!(demoMode&&c?.status==='waiting'&&validSeat(c,c.mySeat)&&c.seats[c.mySeat].answer!=='yes');$('onlineAccept').disabled=onlineBusy||!!onlineFault;$('onlineRefresh').disabled=onlineRead||onlineBusy;
