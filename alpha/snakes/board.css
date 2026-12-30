@@ -32,3 +32,37 @@
 .sl-in-flight{visibility:hidden}.sl-board .sl-number{pointer-events:none}
 
 .sl-tokens:has(.sl-token:only-child) .sl-token{width:53%;max-width:36px}
+
+/* V8.4.3 — staged turn presentation and readable marathon camera. */
+.sl-board{aspect-ratio:var(--sl-ratio,1);}.sl-grid{grid-template-rows:repeat(var(--sl-rows,var(--sl-side)),minmax(0,1fr))}
+.sl-marathon{min-width:0;max-width:100%}.sl-marathon-viewport{max-height:min(58vh,650px);overflow-y:auto;overflow-x:hidden;border-radius:16px;background:#d8e4d5;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#93ab9b #e0e9dc;position:relative;padding:3px 3px 8px}
+.sl-marathon-viewport .sl-board{max-width:100%;margin:0 auto;border-width:6px;box-shadow:none;border-radius:13px}
+.sl-board-navigation,.sl-presentation-settings{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+.sl-board-navigation button,.sl-presentation-settings button{font-size:12px;min-height:34px;padding:6px 10px;border-radius:8px;flex:1 1 auto;white-space:nowrap}
+.sl-board-navigation button[aria-pressed=true],.sl-presentation-settings button[aria-pressed=true]{background:#e4eddd;border-color:#82a48a;color:#244b39}
+.sl-presentation-settings{margin:0}.sl-presentation-settings button{flex:1}
+.sl-summary{min-height:72px;display:grid;align-content:center;gap:3px;transition:background .22s,border-color .22s}
+.sl-phase-title{display:block;font-size:1.16rem;font-weight:850;line-height:1.2}.sl-phase-detail{display:block;font-size:.79rem;opacity:.85}
+.sl-summary[data-kind=rolling]{background:#e3ecdf;border-color:#2e6b50}.sl-summary[data-kind=roll-result],.sl-summary[data-kind=entry]{background:#e8f2dc;border-color:#5d8d55}.sl-summary[data-kind=locked],.sl-summary[data-kind=overshoot]{background:#f6f0df;border-color:#b59553}
+.sl-die{will-change:transform;transform-origin:center;flex-shrink:0;position:relative;isolation:isolate}.sl-die-rolling{animation:sl-tumble .46s cubic-bezier(.45,.05,.55,.95) infinite;filter:drop-shadow(0 9px 5px #10251b50)}
+@keyframes sl-tumble{0%,100%{transform:perspective(220px) rotateX(0deg) rotateY(0deg) rotateZ(-8deg) translateY(0)}25%{transform:perspective(220px) rotateX(35deg) rotateY(-40deg) rotateZ(22deg) translateY(-12px)}50%{transform:perspective(220px) rotateX(-26deg) rotateY(32deg) rotateZ(-22deg) translateY(-5px)}75%{transform:perspective(220px) rotateX(38deg) rotateY(25deg) rotateZ(14deg) translateY(-10px)}}
+.sl-step{box-shadow:inset 0 0 0 2px #d6ac55;background:#f9df9b!important}
+.sl-landing{box-shadow:inset 0 0 0 3px #ba7443;background:#f3d5a4!important}
+.sl-flying-token{width:calc(100% / var(--sl-side) * .7);max-width:42px;border-width:2px;box-shadow:0 3px 6px #071e13a0,0 0 0 3px #fff9;z-index:8}
+.sl-controls .sl-turn{overflow:visible}.sl-controls .sl-result-banner[hidden]{display:none}
+@media(max-width:760px){.sl-marathon-viewport{max-height:min(43dvh,420px)}.sl-board-navigation button{font-size:11px;padding:5px 7px}.sl-summary{min-height:60px}.sl-game-layout:has(.sl-marathon) .sl-board-panel{padding:8px!important}}
+@media(prefers-reduced-motion:reduce){.sl-die-rolling,.sl-last{animation:none!important}.sl-summary{transition:none}}
+
+@media(max-width:480px){.sl-marathon .sl-jump{top:auto;bottom:4%;right:2%;font-size:7px;padding:0 1px}}
+
+.sl-stage-marker{background:linear-gradient(135deg,#e8e1b2,#c8d7a3)!important}.sl-stage-marker .sl-number{color:#5e5a22;font-weight:900}
+/* A six-faced CSS cube rolls in perspective, then the confirmed result settles. */
+.sl-die-rolling{background:transparent;border-color:transparent;box-shadow:none;filter:none;animation:none;perspective:240px;display:grid;place-items:center;padding:0}
+.sl-cube{--cube:46px;--half:23px;position:relative;width:var(--cube);height:var(--cube);transform-style:preserve-3d;grid-area:1/1/4/4;animation:sl-cube-roll 1.35s cubic-bezier(.18,.52,.25,1) infinite;will-change:transform}
+.sl-cube-face{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:4px;place-items:center;padding:8px;border:1px solid #d8c6a1;border-radius:9px;background:linear-gradient(145deg,#fffdf4,#eadabb);box-shadow:inset 0 0 8px #b29e7366;backface-visibility:hidden;box-sizing:border-box}
+.sl-cube-face .sl-pip{width:6px;height:6px}
+.sl-cube-face.front{transform:translateZ(var(--half))}.sl-cube-face.back{transform:rotateY(180deg) translateZ(var(--half))}.sl-cube-face.right{transform:rotateY(90deg) translateZ(var(--half))}.sl-cube-face.left{transform:rotateY(-90deg) translateZ(var(--half))}.sl-cube-face.top{transform:rotateX(90deg) translateZ(var(--half))}.sl-cube-face.bottom{transform:rotateX(-90deg) translateZ(var(--half))}
+@keyframes sl-cube-roll{0%{transform:translateY(1px) rotateX(-20deg) rotateY(20deg) rotateZ(-8deg)}18%{transform:translateY(-10px) rotateX(160deg) rotateY(120deg) rotateZ(45deg)}42%{transform:translateY(-3px) rotateX(340deg) rotateY(245deg) rotateZ(100deg)}65%{transform:translateY(-8px) rotateX(565deg) rotateY(465deg) rotateZ(175deg)}100%{transform:translateY(0) rotateX(700deg) rotateY(740deg) rotateZ(352deg)}}
+@media(prefers-reduced-motion:reduce){.sl-cube{animation:none}}
+
+.sl-confetti{position:absolute;width:7px;height:10px;border-radius:2px;box-shadow:0 1px 2px #332a2630;pointer-events:none}
